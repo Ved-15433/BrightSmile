@@ -12,7 +12,7 @@ const editSchema = z.object({
   phoneNumber: z.string().min(10, "Invalid phone"),
   date: z.string().min(1, "Date is required"),
   timeSlot: z.string().min(1, "Time is required"),
-  status: z.enum(['PENDING', 'CONFIRMED', 'RESCHEDULED', 'CANCELLED']),
+  status: z.enum(['PENDING', 'TREATED', 'RESCHEDULED', 'CANCELLED']),
   reason: z.string().optional(),
 });
 
@@ -48,17 +48,37 @@ export const EditAppointmentModal = ({ appointment, onClose, onSuccess }: Props)
   });
 
   const onSubmit = async (data: FormData) => {
-    // Simulate slight delay
-    await new Promise(r => setTimeout(r, 800));
-    
+  try {
+    const response = await fetch("https://sinaiii.app.n8n.cloud/webhook/update-patient", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        id: appointment.id, // important if backend needs to identify record
+        ...data, // 👈 this sends fullName, email, phoneNumber, date, etc.
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error("Webhook request failed");
+    }
+
+    const result = await response.json().catch(() => null);
+
     const updatedAppointment: Appointment = {
       ...appointment,
       ...data,
     };
-    
+
     onSuccess(updatedAppointment);
-    toast.success('Appointment updated successfully');
-  };
+    toast.success("Appointment updated successfully");
+
+  } catch (error) {
+    console.error(error);
+    toast.error("Failed to update appointment");
+  }
+};
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -164,7 +184,7 @@ export const EditAppointmentModal = ({ appointment, onClose, onSuccess }: Props)
                 className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-primary-500 outline-none transition-all bg-white"
               >
                 <option value="PENDING">Pending</option>
-                <option value="CONFIRMED">Confirmed</option>
+                <option value="TREATED">Treated</option>
                 <option value="RESCHEDULED">Rescheduled</option>
                 <option value="CANCELLED">Cancelled</option>
               </select>

@@ -19,9 +19,6 @@ export const AdminLayout = () => {
 
   const menuItems = [
     { name: 'Dashboard', icon: LayoutDashboard, href: '/dashboard' },
-    { name: 'Appointments', icon: Calendar, href: '/dashboard/appointments' }, // Placeholder for future
-    { name: 'Patients', icon: Users, href: '/dashboard/patients' }, // Placeholder for future
-    { name: 'Settings', icon: Settings, href: '/dashboard/settings' }, // Placeholder for future
   ];
 
   return (

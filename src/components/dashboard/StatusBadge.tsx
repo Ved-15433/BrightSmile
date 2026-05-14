@@ -12,10 +12,10 @@ export const StatusBadge = ({ status }: StatusBadgeProps) => {
       icon: Clock,
       label: 'Pending'
     },
-    CONFIRMED: {
+    TREATED: {
       color: 'bg-green-100 text-green-700 border-green-200',
       icon: CheckCircle2,
-      label: 'Confirmed'
+      label: 'Treated'
     },
     RESCHEDULED: {
       color: 'bg-blue-100 text-blue-700 border-blue-200',

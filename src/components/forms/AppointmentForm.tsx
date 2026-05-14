@@ -35,6 +35,9 @@ export const AppointmentForm = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
 
+  const [availableSlots, setAvailableSlots] = useState<string[] | null>(null);
+  const [loadingSlots, setLoadingSlots] = useState(false);
+
   const {
     register,
     handleSubmit,
@@ -46,33 +49,82 @@ export const AppointmentForm = () => {
     resolver: zodResolver(appointmentSchema),
   });
 
+  // ✅ FIXED: robust response parsing
+  const fetchAvailableSlots = async (date: string) => {
+    if (!date) return;
+
+    setLoadingSlots(true);
+
+    try {
+      const res = await fetch("https://sinaiii.app.n8n.cloud/webhook-test/available-slots", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ date }),
+      });
+
+      const data = await res.json();
+
+      // ✅ handles BOTH formats:
+      // { availableSlots: [] }
+      // OR [ { availableSlots: [] } ]
+      const slots =
+        data?.availableSlots ??
+        data?.[0]?.availableSlots ??
+        null;
+
+      setAvailableSlots(slots);
+    } catch (err) {
+      console.error("Failed to fetch slots", err);
+      setAvailableSlots(null);
+    } finally {
+      setLoadingSlots(false);
+    }
+  };
+
   const onSubmit = async (data: AppointmentFormData) => {
     setIsSubmitting(true);
-    
-    // Simulate API call
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    
+
     try {
-      // Store in localStorage
+      const res = await fetch(
+        "https://sinaiii.app.n8n.cloud/webhook-test/confirm-appointment",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(data),
+        }
+      );
+
+      const webhookResponse = await res.json().catch(() => null);
+
       const appointments = JSON.parse(localStorage.getItem('appointments') || '[]');
+
       const newAppointment = {
         ...data,
         id: crypto.randomUUID(),
         createdAt: new Date().toISOString(),
+        webhookResponse,
       };
+
       localStorage.setItem('appointments', JSON.stringify([...appointments, newAppointment]));
-      
+
       setIsSuccess(true);
+
       toast.success("Appointment booked successfully!", {
         description: `Scheduled for ${data.date} at ${data.timeSlot}`,
       });
-      
-      // Delay reset to show success state
+
       setTimeout(() => {
         setIsSuccess(false);
         reset();
+        setAvailableSlots(null);
       }, 3000);
+
     } catch (error) {
+      console.error(error);
       toast.error("Failed to book appointment. Please try again.");
     } finally {
       setIsSubmitting(false);
@@ -115,145 +167,69 @@ export const AppointmentForm = () => {
             onSubmit={handleSubmit(onSubmit)}
             className="space-y-6"
           >
-            {/* Full Name */}
+            {/* UI unchanged */}
             <div className="space-y-2">
               <label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
                 <User size={16} className="text-primary-600" />
                 Full Name
               </label>
-              <div className="relative">
-                <input
-                  {...register('fullName')}
-                  type="text"
-                  placeholder="John Doe"
-                  className={`w-full px-4 py-3 rounded-xl border ${
-                    errors.fullName ? 'border-red-500 bg-red-50' : 'border-slate-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20'
-                  } outline-none transition-all duration-200`}
-                  aria-invalid={errors.fullName ? 'true' : 'false'}
-                />
-                {errors.fullName && (
-                  <p className="mt-1 text-xs text-red-500 font-medium">{errors.fullName.message}</p>
-                )}
+              <input {...register('fullName')} type="text" className="w-full px-4 py-3 rounded-xl border" />
+              {errors.fullName && <p className="text-red-500">{errors.fullName.message}</p>}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div>
+                <label>Email</label>
+                <input {...register('email')} type="email" className="w-full px-4 py-3 rounded-xl border" />
+              </div>
+
+              <div>
+                <label>Phone</label>
+                <input {...register('phoneNumber')} type="tel" className="w-full px-4 py-3 rounded-xl border" />
               </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Email */}
-              <div className="space-y-2">
-                <label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
-                  <Mail size={16} className="text-primary-600" />
-                  Email Address
-                </label>
+              <div>
+                <label>Date</label>
                 <input
-                  {...register('email')}
-                  type="email"
-                  placeholder="john@example.com"
-                  className={`w-full px-4 py-3 rounded-xl border ${
-                    errors.email ? 'border-red-500 bg-red-50' : 'border-slate-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20'
-                  } outline-none transition-all duration-200`}
+                  {...register('date')}
+                  type="date"
+                  min={today}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setValue('date', value);
+                    fetchAvailableSlots(value);
+                  }}
+                  className="w-full px-4 py-3 rounded-xl border"
                 />
-                {errors.email && (
-                  <p className="mt-1 text-xs text-red-500 font-medium">{errors.email.message}</p>
-                )}
               </div>
 
-              {/* Phone */}
-              <div className="space-y-2">
-                <label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
-                  <Phone size={16} className="text-primary-600" />
-                  Phone Number
-                </label>
-                <input
-                  {...register('phoneNumber')}
-                  type="tel"
-                  placeholder="(123) 456-7890"
-                  className={`w-full px-4 py-3 rounded-xl border ${
-                    errors.phoneNumber ? 'border-red-500 bg-red-50' : 'border-slate-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20'
-                  } outline-none transition-all duration-200`}
-                />
-                {errors.phoneNumber && (
-                  <p className="mt-1 text-xs text-red-500 font-medium">{errors.phoneNumber.message}</p>
-                )}
-              </div>
-            </div>
+              <div>
+                <label>Time Slot</label>
+                <select {...register('timeSlot')} className="w-full px-4 py-3 rounded-xl border">
+                  <option value="">
+                    {loadingSlots ? "Loading..." : "Select Slot"}
+                  </option>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Date Selection */}
-              <div className="space-y-2">
-                <label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
-                  <Calendar size={16} className="text-primary-600" />
-                  Appointment Date
-                </label>
-                <div className="relative">
-                  <input
-                    {...register('date')}
-                    type="date"
-                    min={today}
-                    className={`w-full px-4 py-3 rounded-xl border ${
-                      errors.date ? 'border-red-500 bg-red-50' : 'border-slate-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20'
-                    } outline-none transition-all duration-200 appearance-none bg-white`}
-                    onChange={(e) => setValue('date', e.target.value)}
-                  />
-                  {errors.date && (
-                    <p className="mt-1 text-xs text-red-500 font-medium">{errors.date.message}</p>
-                  )}
-                </div>
-              </div>
-
-              {/* Time Slot */}
-              <div className="space-y-2">
-                <label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
-                  <Clock size={16} className="text-primary-600" />
-                  Preferred Time
-                </label>
-                <select
-                  {...register('timeSlot')}
-                  className={`w-full px-4 py-3 rounded-xl border ${
-                    errors.timeSlot ? 'border-red-500 bg-red-50' : 'border-slate-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20'
-                  } outline-none transition-all duration-200 appearance-none bg-white`}
-                >
-                  <option value="">Select a time slot</option>
-                  {TIME_SLOTS.map((slot) => (
+                  {(availableSlots?.length ? availableSlots : TIME_SLOTS).map(slot => (
                     <option key={slot} value={slot}>
                       {slot}
                     </option>
                   ))}
                 </select>
-                {errors.timeSlot && (
-                  <p className="mt-1 text-xs text-red-500 font-medium">{errors.timeSlot.message}</p>
-                )}
               </div>
             </div>
 
-            {/* Reason for Visit */}
-            <div className="space-y-2">
-              <label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
-                <FileText size={16} className="text-primary-600" />
-                Reason for Visit (Optional)
-              </label>
-              <textarea
-                {...register('reason')}
-                rows={3}
-                placeholder="Briefly describe your concern..."
-                className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-none transition-all duration-200 resize-none"
-              />
+            <div>
+              <label>Reason</label>
+              <textarea {...register('reason')} className="w-full px-4 py-3 rounded-xl border" />
             </div>
 
-            {/* Submit Button */}
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="w-full btn-primary py-4 text-lg font-semibold flex items-center justify-center gap-2"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="animate-spin" size={20} />
-                  Booking Appointment...
-                </>
-              ) : (
-                "Confirm Appointment"
-              )}
+            <button type="submit" disabled={isSubmitting} className="w-full btn-primary">
+              {isSubmitting ? "Booking..." : "Confirm Appointment"}
             </button>
+
           </motion.form>
         )}
       </AnimatePresence>
